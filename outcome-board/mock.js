@@ -115,6 +115,11 @@
       },
     ],
     Link_weights: [], // a row (Parent, Child) makes that link optional
+    Settings: [
+      { id: 1, Name: "Optional_Weight", Value: 0 },
+      { id: 2, Name: "Hours_Per_Day", Value: 8 },
+      { id: 3, Name: "Hours_Per_Week", Value: 40 },
+    ],
     // Grist's own tables, the bits the board reads: the Items.Assignees choices are the people
     _grist_Tables: [{ id: 1, tableId: "Items" }],
     _grist_Tables_column: [

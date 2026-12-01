@@ -88,12 +88,47 @@ const copies = (x) =>
 export const num = (v) =>
   v === null || v === undefined || v === "" || typeof v === "object" ? null : v;
 const fmt = (v) => (Number.isInteger(v) ? v : +v.toFixed(1));
+// Effort is stored in hours, and typed and shown as time. Units: [name, abbreviation (as effort
+// boxes show it), other ways to type it]; a bare number is hours.
+const UNITS = [
+  ["minute", "m", ["min", "mins", "minutes"]],
+  ["hour", "h", ["", "hr", "hrs", "hours"]],
+  ["day", "d", ["days"]],
+  ["week", "w", ["wk", "wks", "weeks"]],
+];
+// the hours in a unit (a day and a week: the Settings table's)
+const hoursIn = (unit) =>
+  ({ minute: 1 / 60, hour: 1, day: S.hours.day, week: S.hours.week })[unit];
+// Hours as time, in the largest unit it's at least one of (minutes under an hour): "30 minutes",
+// "6 hours", "1.5 days", "2 weeks"; short (for effort boxes): "30m", "6h", "1.5d", "2w".
+export function effortText(h, short = false) {
+  if (num(h) === null) return "";
+  const [name, abbr] =
+      [...UNITS].reverse().find(([n]) => Math.abs(h) >= hoursIn(n)) || UNITS[0],
+    v = h / hoursIn(name),
+    r = name === "minute" ? Math.round(v) : fmt(v);
+  return short ? `${r}${abbr}` : `${r} ${name}${r === 1 ? "" : "s"}`;
+}
+// Typed time ("30m", "6 hours", "1.5d", "2w", "3") as hours; null if it can't be read.
+export function parseEffort(text) {
+  const m = text
+    .trim()
+    .toLowerCase()
+    .match(/^(-?(?:\d+\.?\d*|\.\d+))\s*([a-z]*)$/);
+  const unit =
+    m &&
+    UNITS.find(
+      ([name, abbr, more]) =>
+        m[2] === name || m[2] === abbr || more.includes(m[2]),
+    );
+  return unit ? +m[1] * hoursIn(unit[0]) : null;
+}
 function measure(x, m) {
-  // "Impact 16", or "Impact ~8" when it's only an estimate
+  // "Impact 16", or "Impact ~8" when it's only an estimate; effort as time ("Effort 2 days")
   const v = num(x.row?.[m]);
   if (v === null) return "";
   const est = m + "_Rollup" in x.row && num(x.row[m + "_Rollup"]) === null;
-  return `<span title="${est ? "Estimate" : "From linked items"}">${m} ${est ? "≈" : ""}${fmt(v)}</span>`;
+  return `<span title="${est ? "Estimate" : "From linked items"}">${m} ${est ? "≈" : ""}${m === CFG.I.effort ? effortText(v) : fmt(v)}</span>`;
 }
 const metrics = (x) => {
   const m = [measure(x, "Impact"), measure(x, "Effort")].filter(Boolean);
@@ -459,6 +494,8 @@ function renderPane() {
     let input;
     if (kind === "number")
       input = `<input type="number" step="any" data-field="${col}" value="${esc(v)}">`;
+    else if (kind === "effort")
+      input = `<input type="text" data-field="${col}" data-effort value="${esc(effortText(v, true))}" placeholder="e.g. 30m, 6h, 2d, 1w">`;
     else if (kind === "date")
       // Grist dates are seconds since 1970 (UTC midnight)
       input = `<input type="date" data-field="${col}" value="${v === "" ? "" : new Date(v * 1000).toISOString().slice(0, 10)}">`;
@@ -529,7 +566,7 @@ function renderPane() {
         <input type="checkbox" data-check${doneOf(t) ? " checked" : ""} aria-label="Done">
         <span class="name" title="Open this task">${rich(t.name)}</span>${shelfHTML(t)}${optHTML(x.id, t.id)}${whoHTML(t)}
         <button class="urg" data-urg data-u="${esc(u)}" title="Urgency: ${esc(u || "Normal")} (click to change)" aria-label="Urgency: ${esc(u || "Normal")}">${URG_MARK[u] || ""}</button>
-        <input class="teff" type="number" step="any" data-teffort value="${esc(num(t.row[CFG.I.effortEstimate]) ?? "")}" placeholder="effort" aria-label="Effort">
+        <input class="teff" type="text" data-teffort data-effort value="${esc(effortText(t.row[CFG.I.effortEstimate], true))}" placeholder="effort" aria-label="Effort" title="e.g. 30m, 6h, 2d, 1w">
         <span class="tsprints">${dueHTML(t)}${assignMenu(t)}${S.hasSprints ? sprintMenu("T", t) + pills(t, true) : ""}</span>
         <button class="trash" data-delete title="Delete task" aria-label="Delete task">${TRASH}</button>
         ${copies(t)}<button class="x" data-unlink title="Remove from this ${LABEL[L]}" aria-label="Remove from this ${LABEL[L]}">×</button></div>`;
@@ -723,11 +760,20 @@ document.addEventListener("change", (e) => {
   const val = () =>
     el.value === ""
       ? null
-      : el.type === "number"
-        ? +el.value
-        : el.type === "date"
-          ? Date.parse(el.value) / 1000 // "YYYY-MM-DD" parses as UTC midnight, as Grist stores it
-          : el.value;
+      : el.matches("[data-effort]")
+        ? parseEffort(el.value)
+        : el.type === "number"
+          ? +el.value
+          : el.type === "date"
+            ? Date.parse(el.value) / 1000 // "YYYY-MM-DD" parses as UTC midnight, as Grist stores it
+            : el.value;
+  // an effort that can't be read isn't saved (redrawing puts back the one there was)
+  if (el.matches("[data-effort]") && el.value.trim() && val() === null) {
+    toast(
+      `Couldn't read “${el.value.trim()}” as time: try 30m, 6h, 2d, or 1w.`,
+    );
+    return render();
+  }
   if (el.matches("[data-addsprint]")) {
     const [type, id] = sprintTarget(el);
     if (el.value === "new") {

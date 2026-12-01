@@ -9,6 +9,7 @@
 
 import { S, ui, sprintLink, ekey, render, act } from "./core.js";
 import { ownersOf, menus, unhidden } from "./filters.js";
+import { effortText, parseEffort } from "./view.js";
 
 const $ = (s) => document.querySelector(s);
 const settle = () => new Promise((r) => setTimeout(r, 50)); // let a change save and redraw
@@ -177,6 +178,7 @@ async function run() {
   await flatListTests();
   await dragTests();
   await componentTests();
+  await effortTests();
   await shelvedTests();
   await poolTests();
   await peopleTests();
@@ -1100,6 +1102,77 @@ async function componentTests() {
     "choosing a component saves it",
     S.all.get(2).row.Component === "Other",
   );
+}
+
+// Outcome board, after componentTests (deliverable 6 is on capability 2). Demo data: Settings has 8
+// hours a day, 40 a week; deliverable 6 has task 10.
+async function effortTests() {
+  check(
+    "effort shows in the largest unit it's at least one of",
+    [0.5, 1, 6, 8, 12, 40, 80, -2].map((h) => effortText(h)).join() ===
+      "30 minutes,1 hour,6 hours,1 day,1.5 days,1 week,2 weeks,-2 hours",
+  );
+  check(
+    "... and short, for effort boxes",
+    [0.25, 6, 12, 80].map((h) => effortText(h, true)).join() ===
+      "15m,6h,1.5d,2w",
+  );
+  check(
+    "typed time is read as hours (a bare number is hours)",
+    ["30m", "6 hours", "1.5d", "2w", "3", ".5h", "1 Week"]
+      .map(parseEffort)
+      .join() === "0.5,6,12,80,3,0.5,40",
+  );
+  check(
+    "time that can't be read is null",
+    ["soon", "2x", "1d4h", "h"].every((t) => parseEffort(t) === null),
+  );
+
+  // a task's effort box in the side pane
+  ui.pane = { type: "D", id: 6 };
+  render();
+  await settle();
+  const box = () => $('#pane .task[data-id="10"] .teff'),
+    type = async (el, text) => {
+      el.value = text;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      await settle();
+    };
+  await type(box(), "2d");
+  check(
+    "typing 2d in a task's effort box saves 16 hours, and shows 2d",
+    S.T.get(10).row.Effort_Estimate === 16 && box().value === "2d",
+  );
+  await type(box(), "soon");
+  check(
+    "an effort that can't be read isn't saved, and the box shows the old one",
+    S.T.get(10).row.Effort_Estimate === 16 &&
+      box().value === "2d" &&
+      $("#toast").textContent.includes("Couldn't read"),
+  );
+  await type(box(), "");
+  check(
+    "clearing it clears the effort",
+    S.T.get(10).row.Effort_Estimate === null,
+  );
+
+  // the side pane's Effort estimate, and the card's effort, with a 6-hour day
+  await act([["UpdateRecord", "Settings", 2, { Value: 6 }]]);
+  await type($('#pane input[data-field="Effort_Estimate"]'), "2d");
+  await act([["UpdateRecord", "Items", 6, { Effort: 12 }]]); // (a formula in Grist)
+  check(
+    "the side pane's effort uses the Settings table's day",
+    S.D.get(6).row.Effort_Estimate === 12 &&
+      $('#pane input[data-field="Effort_Estimate"]').value === "2d",
+  );
+  check(
+    "the card shows effort as time",
+    del(2, 6).querySelector(".metrics")?.textContent.includes("Effort 2 days"),
+  );
+  await act([
+    ["UpdateRecord", "Settings", 2, { Value: 8 }],
+    ["UpdateRecord", "Items", 6, { Effort_Estimate: null, Effort: null }],
+  ]);
 }
 
 // show the results at the top of the page (and in the console)

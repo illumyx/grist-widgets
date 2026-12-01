@@ -21,8 +21,8 @@ export const CFG = {
     component: "Component", // entered (blank: its parents')
     componentEffective: "Component_Effective", // formula: its own, else its first parent's
     impact: "Impact",
-    effort: "Effort", // shown: rolled up from the children, else the estimate
-    effortEstimate: "Effort_Estimate", // entered (a task's effort)
+    effort: "Effort", // in hours; shown: rolled up from the children, else the estimate
+    effortEstimate: "Effort_Estimate", // entered (a task's effort), in hours
     note: "Review_Note",
     proposed: "Proposed_By",
     sprints: "Sprints", // two-way with Sprints.Items
@@ -45,6 +45,14 @@ export const CFG = {
     table: "Link_weights",
     parent: "Parent",
     child: "Child",
+  },
+  // Name / Value parameters; the widget reads the hours in a day and a week (to show effort)
+  ST: {
+    table: "Settings",
+    name: "Name",
+    value: "Value",
+    hoursPerDay: "Hours_Per_Day",
+    hoursPerWeek: "Hours_Per_Week",
   },
 };
 // Items.Type for each level
@@ -78,7 +86,8 @@ const SPRINT_STATUSES = ["Planned", "Active", "Completed"];
 // Items.Component's choices (also in bin/extend_schema.py); the first is the default, for an item
 // with none of its own and no parents.
 export const COMPONENTS = ["Web App", "Other"];
-// kind: "number", "urgency", "component", "date", "text", or a list of choices
+// kind: "number", "effort" (hours, typed and shown as time: see view.js), "urgency", "component",
+// "date", "text", or a list of choices
 export const FIELDS = {
   O: [
     ["Status", "Status", STATUSES],
@@ -88,20 +97,20 @@ export const FIELDS = {
   C: [
     ["Status", "Status", STATUSES],
     ["Impact_Estimate", "Impact estimate", "number"],
-    ["Effort_Estimate", "Effort estimate", "number"],
+    ["Effort_Estimate", "Effort estimate", "effort"],
     ["Component", "Component", "component"],
   ],
   D: [
     ["Status", "Status", STATUSES],
     ["Urgency", "Urgency", "urgency"],
     ["Impact_Estimate", "Impact estimate", "number"],
-    ["Effort_Estimate", "Effort estimate", "number"],
+    ["Effort_Estimate", "Effort estimate", "effort"],
     ["Component", "Component", "component"],
   ],
   T: [
     ["Status", "Status", STATUSES],
     ["Urgency", "Urgency", "urgency"],
-    ["Effort_Estimate", "Effort estimate", "number"],
+    ["Effort_Estimate", "Effort estimate", "effort"],
     ["Component", "Component", "component"],
   ],
   SP: [
@@ -219,14 +228,16 @@ export const ui = {
 
 // ---- Data ------------------------------------------------------------------------------------------
 async function load() {
-  const [items, sprints, weights, tables, columns] = await Promise.all([
-    api.docApi.fetchTable(CFG.I.table),
-    api.docApi.fetchTable(CFG.SP.table).catch(() => null), // no Sprints table yet: no sprints
-    api.docApi.fetchTable(CFG.LW.table).catch(() => null), // no Link_weights: no optional links
-    // Grist's own tables, for the Assignees column's choices (see peopleOf)
-    api.docApi.fetchTable("_grist_Tables").catch(() => null),
-    api.docApi.fetchTable("_grist_Tables_column").catch(() => null),
-  ]);
+  const [items, sprints, weights, settings, tables, columns] =
+    await Promise.all([
+      api.docApi.fetchTable(CFG.I.table),
+      api.docApi.fetchTable(CFG.SP.table).catch(() => null), // no Sprints table yet: no sprints
+      api.docApi.fetchTable(CFG.LW.table).catch(() => null), // no Link_weights: no optional links
+      api.docApi.fetchTable(CFG.ST.table).catch(() => null), // no Settings: the default hours
+      // Grist's own tables, for the Assignees column's choices (see peopleOf)
+      api.docApi.fetchTable("_grist_Tables").catch(() => null),
+      api.docApi.fetchTable("_grist_Tables_column").catch(() => null),
+    ]);
   // one map per level (items with no known Type are left out)
   const next = Object.fromEntries(LEVELS.map((k) => [k, new Map()]));
   const levelOf = Object.fromEntries(LEVELS.map((k) => [TYPES[k], k]));
@@ -272,6 +283,15 @@ async function load() {
     next.optional.set(k, [...(next.optional.get(k) || []), r.id]);
   }
   next.people = peopleOf(tables, columns);
+  // the hours in a day and a week (Settings, else 8 and 40)
+  const setting = (name, dflt) =>
+    (settings &&
+      rowsOf(settings).find((r) => r[CFG.ST.name] === name)?.[CFG.ST.value]) ||
+    dflt;
+  next.hours = {
+    day: setting(CFG.ST.hoursPerDay, 8),
+    week: setting(CFG.ST.hoursPerWeek, 40),
+  };
   S = next;
 }
 
