@@ -18,6 +18,8 @@ export const CFG = {
     status: "Status",
     urgency: "Urgency",
     assignees: "Assignees", // a Choice List of people's initials (see peopleOf)
+    component: "Component", // entered (blank: its parents')
+    componentEffective: "Component_Effective", // formula: its own, else its first parent's
     impact: "Impact",
     effort: "Effort", // shown: rolled up from the children, else the estimate
     effortEstimate: "Effort_Estimate", // entered (a task's effort)
@@ -73,27 +75,34 @@ export const STATUSES = [
 // (the toolbar's Status menu).
 export const SHELVED = ["Dropped", "Tabled", "Paused", "Archived"];
 const SPRINT_STATUSES = ["Planned", "Active", "Completed"];
-// kind: "number", "urgency", "date", "text", or a list of choices
+// Items.Component's choices (also in bin/extend_schema.py); the first is the default, for an item
+// with none of its own and no parents.
+export const COMPONENTS = ["Web App", "Other"];
+// kind: "number", "urgency", "component", "date", "text", or a list of choices
 export const FIELDS = {
   O: [
     ["Status", "Status", STATUSES],
     ["Impact_Estimate", "Impact", "number"],
+    ["Component", "Component", "component"],
   ],
   C: [
     ["Status", "Status", STATUSES],
     ["Impact_Estimate", "Impact estimate", "number"],
     ["Effort_Estimate", "Effort estimate", "number"],
+    ["Component", "Component", "component"],
   ],
   D: [
     ["Status", "Status", STATUSES],
     ["Urgency", "Urgency", "urgency"],
     ["Impact_Estimate", "Impact estimate", "number"],
     ["Effort_Estimate", "Effort estimate", "number"],
+    ["Component", "Component", "component"],
   ],
   T: [
     ["Status", "Status", STATUSES],
     ["Urgency", "Urgency", "urgency"],
     ["Effort_Estimate", "Effort estimate", "number"],
+    ["Component", "Component", "component"],
   ],
   SP: [
     ["Status", "Status", SPRINT_STATUSES],
@@ -148,6 +157,12 @@ export const statusOf = (x) =>
 export const shelvedOf = (x) => SHELVED.includes(statusOf(x));
 // done, or done and archived
 export const doneOf = (x) => [DONE, ARCHIVED].includes(statusOf(x));
+// an item's component, one of COMPONENTS (Grist works it out: see Items.Component_Effective); the
+// default if it isn't known (e.g. the local demo, which doesn't run formulas)
+export const componentOf = (x) =>
+  COMPONENTS.includes(x.row[CFG.I.componentEffective])
+    ? x.row[CFG.I.componentEffective]
+    : COMPONENTS[0];
 
 const api = window.GRIST_MOCK || grist;
 export const $ = (s, el = document) => el.querySelector(s);

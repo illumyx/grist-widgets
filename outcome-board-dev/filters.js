@@ -1,4 +1,4 @@
-/* Filters: the toolbar's search box, person menu, and Status menu, and which items they let
+/* Filters: the toolbar's search box, person menu, Status menu, and Component menu, and which items they let
  * through; and the spreadsheet-style filter menus (the Status menu, the pool's Type menu). The
  * settings are kept here as data (the toolbar's controls update them), so drawing reads them rather
  * than the controls. Used by every page. */
@@ -10,6 +10,8 @@ import {
   statusOf,
   shelvedOf,
   assigneesOf,
+  COMPONENTS,
+  componentOf,
   esc,
   render,
   $,
@@ -104,6 +106,13 @@ menus.status = {
   open: false,
 };
 $("#statusMenu").innerHTML = menuHTML("status");
+menus.component = {
+  name: "Component",
+  values: COMPONENTS.map((c) => [c, c]),
+  hidden: new Set(),
+  open: false,
+};
+$("#componentMenu").innerHTML = menuHTML("component");
 // The toolbar's Nested / Flat: how the lists (not the pool, which has its own) show what's in them.
 filters.flat = false;
 document.querySelectorAll("[data-listview]").forEach((b) =>
@@ -143,8 +152,11 @@ const filterStatus = (x) => {
 };
 // its status is ticked in the Status menu
 export const unhidden = (x) => !menus.status.hidden.has(filterStatus(x));
-// The item itself passes the Status menu and the person menu.
-export const passes = (x) => unhidden(x) && (!active.who || whoSelf(x));
+// its component is ticked in the Component menu
+const inComponent = (x) => !menus.component.hidden.has(componentOf(x));
+// The item itself passes the Status, Component, and person menus.
+export const passes = (x) =>
+  unhidden(x) && inComponent(x) && (!active.who || whoSelf(x));
 // Shown: it passes, or something under it does (so a card shows for what's under it, and opens to
 // show it).
 export const visible = (x) =>
