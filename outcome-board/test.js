@@ -1,7 +1,7 @@
 /* In-browser tests for the boards -- dragging notes, statuses and shelved items (the Status menu), the
  * collapsible pool, who items can be assigned to, who's on what's under them, the person menu,
- * tasks' side panes, changing an item's level, tasks in deliverables, and outcomes on the sprints
- * page -- run
+ * tasks' side panes, changing an item's level, tasks in deliverables, the Component menu, and outcomes
+ * on the sprints page -- run
  * against the demo data in mock.js. Nothing to install: serve the folder (cd outcome-board &&
  * python -m http.server 8000) and open http://localhost:8000/index.html?test and
  * http://localhost:8000/sprints.html?test -- the results show at the top of the page. The tests
@@ -176,6 +176,7 @@ async function run() {
   await settle();
   await flatListTests();
   await dragTests();
+  await componentTests();
   await shelvedTests();
   await poolTests();
   await peopleTests();
@@ -1064,6 +1065,40 @@ async function sprintsTests() {
   check(
     "... archives them, and then has nothing left to do",
     archived(6) && archived(10) && $("#archiveDone").disabled,
+  );
+}
+
+// Outcome board, after dragTests. Demo data: deliverable 7 (in the pool) is Other; everything else
+// is Web App.
+async function componentTests() {
+  const d7 = () => !!$('#board [data-type="D"][data-id="7"]'),
+    cap2 = () => !!$('#board .cap[data-id="2"]');
+  check(
+    "the Component menu starts with everything ticked",
+    !menus.component.hidden.size && d7() && cap2(),
+  );
+  await menuTick("component", "Other");
+  check("unticking Other hides an Other item", !d7() && cap2());
+  await menuTick("component", "Web App");
+  await menuTick("component", "Other");
+  check("ticking just Other hides the Web App items", d7() && !cap2());
+  await menuTick("component", "all");
+  $('[data-menu="component"]').click();
+  await settle();
+
+  ui.pane = { type: "C", id: 2 };
+  render();
+  await settle();
+  const menu = $('#pane select[data-field="Component"]');
+  check(
+    "the side pane's Component menu says what a blank inherits",
+    menu.value === "" && menu.selectedOptions[0].text === "Inherited (Web App)",
+  );
+  choose("Component", "Other");
+  await settle();
+  check(
+    "choosing a component saves it",
+    S.all.get(2).row.Component === "Other",
   );
 }
 

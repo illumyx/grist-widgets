@@ -16,6 +16,8 @@ import {
   FIELDS,
   DUE_FIELDS,
   URGENCY,
+  COMPONENTS,
+  componentOf,
   shelvedOf,
   canParent,
   LABEL,
@@ -432,9 +434,11 @@ export function ocardHTML(o, parent, xTitle) {
     ${xTitle ? `<button class="x" data-unlink title="${xTitle}" aria-label="${xTitle}">×</button>` : ""}</div>`;
 }
 
-// choice fields whose blank is a choice too: [choices, what the blank is called]
+// choice fields whose blank is a choice too: [choices, what the blank is called (or a function of
+// the item that says)]
 const WITH_BLANK = {
   urgency: [URGENCY, "Normal"],
+  component: [["", ...COMPONENTS], (x) => `Inherited (${componentOf(x)})`],
 };
 function renderPane() {
   const pane = $("#pane"),
@@ -469,7 +473,7 @@ function renderPane() {
       input = `<select data-field="${col}">${list && !v ? `<option value="" selected></option>` : ""}${opts
         .map(
           (o) =>
-            `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o || blank)}</option>`,
+            `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(o || (typeof blank === "function" ? blank(x) : blank))}</option>`,
         )
         .join("")}</select>`;
     }

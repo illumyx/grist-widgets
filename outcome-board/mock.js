@@ -7,7 +7,8 @@
     ["Items", "Children", "Items", "Parents"],
     ["Sprints", "Items", "Items", "Sprints"],
   ];
-  // ids: outcome 1, capabilities 2-4, deliverables 5-7, tasks 8-11 (4 is dropped, 11 tabled)
+  // ids: outcome 1, capabilities 2-4, deliverables 5-7, tasks 8-11 (4 is dropped, 11 tabled; 7 is
+  // the only one not in the Web App component)
   const db = window.LINKBOARD_DATA || {
     Items: [
       {
@@ -60,6 +61,8 @@
         Urgency: "High",
         Target_Date: 1789948800, // overdue (Sep 21, 2026)
         Children: [],
+        Component: "Other",
+        Component_Effective: "Other", // (a formula in Grist; the mock doesn't run formulas)
       },
       {
         id: 8,
